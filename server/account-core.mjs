@@ -19,7 +19,7 @@ export function checkedBalance(record) {
   if(record?.deletionState==='pending')throw new AccountError('DELETION_IN_PROGRESS',409,'계정 탈퇴 처리를 진행 중입니다. 잠시 후 다시 확인해주세요.');
   if(record?.deletionState==='complete')throw new AccountError('SESSION_REQUIRED',409,'탈퇴한 계정입니다. 다시 이용하려면 로그인해주세요.');
   if (record?.schemaVersion !== 1 || ![record.freeRemaining,record.paidRemaining].every(n=>Number.isSafeInteger(n)&&n>=0) ||
-      record.freeRemaining > 1 || !Number.isSafeInteger(record.freeRemaining+record.paidRemaining)) {
+      record.freeRemaining > (record.reviewGrantV1 === true ? 31 : 1) || !Number.isSafeInteger(record.freeRemaining+record.paidRemaining)) {
     throw new AccountError('BALANCE_UNAVAILABLE',503,'이용 횟수를 확인할 수 없습니다. 잠시 후 다시 시도해주세요.');
   }
   return {status:'verified',freeRemaining:record.freeRemaining,paidRemaining:record.paidRemaining,
@@ -27,18 +27,27 @@ export function checkedBalance(record) {
 }
 
 export function createAccountService({db,verifyIdToken,now=Date.now}) {
-  async function authenticate(header) {
+  async function verifiedIdentity(header) {
     const match=/^Bearer ([^\s]{1,16000})$/.exec(header||'');
     if(!match)throw new AccountError('SIGN_IN_REQUIRED',401,'Google 로그인 후 이용 횟수를 확인해주세요.');
     let claims;
     try { claims=await verifyIdToken(match[1],true); }
     catch {throw new AccountError('SIGN_IN_REQUIRED',401,'로그인이 만료되었습니다. 다시 로그인해주세요.');}
-    return identityKey(claims);
+    return {key:identityKey(claims),uid:claims.uid};
+  }
+  async function authenticate(header) {
+    return (await verifiedIdentity(header)).key;
   }
   return {
     authenticate,
     async session(header) {
-      const key=await authenticate(header);
+      const {key,uid}=await verifiedIdentity(header);
+      const reviewer=Boolean(process.env.PL_REVIEW_UID) && uid===process.env.PL_REVIEW_UID;
+      function grant(record) {
+        checkedBalance(record);
+        if (!reviewer || record.reviewGrantV1 === true) return record;
+        return {...record,reviewGrantV1:true,freeRemaining:record.freeRemaining+30};
+      }
       const ref=db.collection('aiCreditAccounts').doc(key);
       return db.runTransaction(async tx=>{
         const snapshot=await tx.get(ref);
@@ -47,9 +56,12 @@ export function createAccountService({db,verifyIdToken,now=Date.now}) {
             const recreated={schemaVersion:1,freeRemaining:0,paidRemaining:0,createdAtMs:now()};
             tx.set(ref,recreated);return checkedBalance(recreated);
           }
-          return checkedBalance(snapshot.data());
+          const current=snapshot.data();
+          const updated=grant(current);
+          if(updated!==current)tx.set(ref,updated);
+          return checkedBalance(updated);
         }
-        const initial={schemaVersion:1,freeRemaining:1,paidRemaining:0,createdAtMs:now()};
+        const initial=grant({schemaVersion:1,freeRemaining:1,paidRemaining:0,createdAtMs:now()});
         tx.create(ref,initial);
         return checkedBalance(initial);
       });

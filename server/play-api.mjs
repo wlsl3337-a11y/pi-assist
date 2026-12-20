@@ -13,20 +13,32 @@ export function attachPlay(app){
  async function reconcile(){
   if(!enabled||running)return;
   running=true;
+  let stage='token',status=0;
+  const source=process.env.PL_PLAY_KEY_FILE?'billing-file':'default';
   try{
    const headers={Authorization:'Bearer '+await accessToken()};
+   stage='request';
    let page;
    do{
     const u=new URL(root+'voidedpurchases');
     if(page)u.searchParams.set('token',page);
     const r=await fetch(u,{headers,signal:AbortSignal.timeout(15000)});
+    status=r.status;
     if(!r.ok)throw Error();
+    stage='parse';
     const data=await r.json();
+    stage='sync';
     for(const v of data.voidedPurchases||[])if(v.purchaseToken)await revoke(accounts().db,v.purchaseToken);
-    page=data.tokenPagination?.nextPageToken;
+    stage='request';page=data.tokenPagination?.nextPageToken;
    }while(page);
    synced=Date.now();
-  }catch{console.error('[play] void sync failed; check permissions');}
+     console.info('[play] sync OK',source);
+  }catch(e){
+   const reason=['ENOENT','EACCES','ENOTFOUND','ECONNRESET'].includes(e?.code)?e.code:
+    e instanceof SyntaxError?'invalid-json':e?.name==='TimeoutError'?'timeout':
+    e?.response?.data?.error==='invalid_grant'?'invalid-grant':'unknown';
+   console.error('[play] sync failed',source,stage,status,reason);
+  }
   finally{running=false;}
  }
  if(enabled){void reconcile();setInterval(reconcile,900000).unref();}

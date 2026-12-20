@@ -1,3 +1,4 @@
+import {budgetConfig} from './ai-budget.mjs';
 import {expiredTechnicalRequest} from './request-retention.mjs';
 import {createAccountDeletion} from './account-deletion.mjs';
 import {createCreditLedger} from './credit-ledger.mjs';
@@ -16,8 +17,10 @@ export function accounts() {
     },'pressure-lens-accounts');
     const auth=getAuth(app);
     const db=getFirestore(app);
+
     service=createAccountService({db,verifyIdToken:(token,revoked)=>auth.verifyIdToken(token,revoked)});
-    service.ledger=createCreditLedger({db});
+    service.db=db;
+    service.ledger=createCreditLedger({db,budget:budgetConfig});
     const deleteLinkedRequests=async key=>{
       for(let batchNo=0;batchNo<100;batchNo++){
         const items=await db.collection('aiCreditRequests').where('accountKey','==',key).limit(300).get();

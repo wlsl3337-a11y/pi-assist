@@ -1,3 +1,4 @@
+import {attachPlay} from './play-api.mjs';
 import {createChargedAnalysis} from "./credit-ai-route.mjs";
 import {accountRouter} from "./account-routes.mjs";
 /* PI Assist — AI Proxy Server (Node/Express)
@@ -33,6 +34,7 @@ app.use("/api/", (req, res, next) => {
 });
 
 app.use("/api/account", accountRouter);
+attachPlay(app);
 
 app.get("/api/health", (_req, res) => res.json({ ok: true, model: MODEL, keyLoaded: !!KEY }));
 

@@ -1,3 +1,4 @@
+import {lockUnused} from "./refund-guard.mjs";
 // Operator-only tool. No public route. Preview unless an exact confirmation is entered.
 import {createInterface} from 'node:readline/promises';
 import {GoogleAuth} from 'google-auth-library';
@@ -22,6 +23,7 @@ async function review(){
  if(answer!=='REFUND '+id)return;
  const auth=new GoogleAuth({...(process.env.PL_PLAY_KEY_FILE?{keyFile:process.env.PL_PLAY_KEY_FILE}:{}),scopes:['https://www.googleapis.com/auth/androidpublisher']});
  const bearer=await auth.getAccessToken();
+ await lockUnused(db,doc.id,id);
  const r=await fetch('https://androidpublisher.googleapis.com/androidpublisher/v3/applications/com.piassist.app/orders/'+encodeURIComponent(id)+':refund?revoke=true',
  {method:'POST',headers:{Authorization:'Bearer '+bearer},signal:AbortSignal.timeout(20000),redirect:'error'});
  if(!r.ok)throw Error();

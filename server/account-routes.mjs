@@ -1,3 +1,4 @@
+import {makeGuard} from "./refund-guard.mjs";
 import {budgetConfig} from './ai-budget.mjs';
 import {expiredTechnicalRequest} from './request-retention.mjs';
 import {createAccountDeletion} from './account-deletion.mjs';
@@ -20,7 +21,7 @@ export function accounts() {
 
     service=createAccountService({db,verifyIdToken:(token,revoked)=>auth.verifyIdToken(token,revoked)});
     service.db=db;
-    service.ledger=createCreditLedger({db,budget:budgetConfig});
+    service.ledger=createCreditLedger({db,budget:budgetConfig,guard:makeGuard(db)});
     const deleteLinkedRequests=async key=>{
       for(let batchNo=0;batchNo<100;batchNo++){
         const items=await db.collection('aiCreditRequests').where('accountKey','==',key).limit(300).get();

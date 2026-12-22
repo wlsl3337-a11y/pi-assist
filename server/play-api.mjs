@@ -1,9 +1,8 @@
-import {GoogleAuth} from 'google-auth-library';
+import {pushHandler} from "./play-push.mjs";
+import {accessToken} from "./play-auth.mjs";
 import {accounts} from './account-routes.mjs';
 import {sale,verifier,root,revoke,binding} from './play.mjs';
 import {AccountError} from './account-core.mjs';
-const auth=new GoogleAuth({...(process.env.PL_PLAY_KEY_FILE?{keyFile:process.env.PL_PLAY_KEY_FILE}:{}),scopes:['https://www.googleapis.com/auth/androidpublisher']});
-const expected='pressure-lens-billing@pressure-lens.iam.gserviceaccount.com';
 async function failureCode(response){
  const data=await response.json().catch(()=>null);
  const e=data?.error;
@@ -14,13 +13,6 @@ async function failureCode(response){
    /invalid authentication credentials|invalid credentials|invalid token/i.test(message)?'credentials':
    /not been used|disabled/i.test(message)?'api-disabled':'unclassified';
  return [category,...codes.filter(x=>allowed.includes(x))].join('/');
-}
-async function accessToken(){
- if(process.env.PL_PLAY_KEY_FILE){
-  const client=await auth.getClient();
-  if(client.email!==expected)throw Error('BILLING_ACCOUNT_MISMATCH');
- }
- const token=await auth.getAccessToken();if(!token)throw Error('PLAY_CREDENTIALS');return token;
 }
 export function attachPlay(app){
  const mode=process.env.PL_PLAY_MODE;
@@ -60,6 +52,7 @@ export function attachPlay(app){
   }
   finally{running=false;}
  }
+ if(enabled)app.post("/play/rtdn",pushHandler(()=>accounts().db));
  if(enabled){void reconcile();setInterval(reconcile,900000).unref();}
  app.post('/api/play/:action',async(req,res)=>{
   res.set('Cache-Control','no-store');

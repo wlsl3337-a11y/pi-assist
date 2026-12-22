@@ -34,6 +34,7 @@ export function createChargedAnalysis({getAccounts=accounts,request=fetch,key=pr
    if(data.usage)console.log('[ai-usage]',JSON.stringify({model,input_tokens:data.usage.input_tokens,output_tokens:data.usage.output_tokens}));
    const parsed=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
    const charge=parsed.canAssess!==false&&parsed.found!==false&&parsed.photoQuality?.adequate!==false&&parsed.photoQuality?.status!=="FAIL"&&(!Array.isArray(parsed.wounds)||parsed.wounds.length>0);
+   await service.ledger.verifyResult(hold);
    const charged=await service.ledger.settle(hold,charge,usage);
    if(!charge){hold=null;if(!closed)res.json({text});return;}
    if(!charged)throw Error('reservation expired');
